@@ -26,19 +26,19 @@ extern char * strerror(int errno);
  
 extern inline char * strcpy(char * dest,const char *src)
 {
-char *out = dest;
+char * __dest = dest;
 __asm__ volatile ("cld\n"
 	"1:\tlodsb\n\t"
 	"stosb\n\t"
 	"testb %%al,%%al\n\t"
 	"jne 1b"
-	: "+S" (src), "+D" (out) : : "ax", "cc", "memory");
+	:"+S" (src),"+D" (__dest)::"ax","cc","memory");
 return dest;
 }
 
 extern inline char * strncpy(char * dest,const char *src,int count)
 {
-char *out = dest;
+char * __dest = dest;
 __asm__ volatile ("cld\n"
 	"1:\tdecl %2\n\t"
 	"js 2f\n\t"
@@ -49,14 +49,14 @@ __asm__ volatile ("cld\n"
 	"rep\n\t"
 	"stosb\n"
 	"2:"
-	: "+S" (src), "+D" (out), "+c" (count) : : "ax", "cc", "memory");
+	:"+S" (src),"+D" (__dest),"+c" (count)::"ax","cc","memory");
 return dest;
 }
 
 extern inline char * strcat(char * dest,const char * src)
 {
-char *out = dest;
-unsigned int zero = 0, scan = -1;
+char * __dest = dest;
+int __a = 0,__c = 0xffffffff;
 __asm__ volatile ("cld\n\t"
 	"repne\n\t"
 	"scasb\n\t"
@@ -65,14 +65,14 @@ __asm__ volatile ("cld\n\t"
 	"stosb\n\t"
 	"testb %%al,%%al\n\t"
 	"jne 1b"
-	: "+S" (src), "+D" (out), "+a" (zero), "+c" (scan) : : "cc", "memory");
+	:"+S" (src),"+D" (__dest),"+a" (__a),"+c" (__c)::"cc","memory");
 return dest;
 }
 
 extern inline char * strncat(char * dest,const char * src,int count)
 {
-char *out = dest;
-unsigned int zero = 0, scan = -1;
+char * __dest = dest;
+int __a = 0,__c = 0xffffffff;
 __asm__ volatile ("cld\n\t"
 	"repne\n\t"
 	"scasb\n\t"
@@ -86,15 +86,15 @@ __asm__ volatile ("cld\n\t"
 	"jne 1b\n"
 	"2:\txorl %2,%2\n\t"
 	"stosb"
-	: "+&S" (src), "+&D" (out), "+&a" (zero), "+&c" (scan)
-	: "g" (count) : "cc", "memory");
+	:"+&S" (src),"+&D" (__dest),"+&a" (__a),"+&c" (__c)
+	:"g" (count):"cc","memory");
 return dest;
 }
 
 extern inline int strcmp(const char * cs,const char * ct)
 {
-register int __res;
-__asm__ volatile ("cld\n"
+register int __res __asm__("ax");
+__asm__("cld\n"
 	"1:\tlodsb\n\t"
 	"scasb\n\t"
 	"jne 2f\n\t"
@@ -106,14 +106,14 @@ __asm__ volatile ("cld\n"
 	"jl 3f\n\t"
 	"negl %%eax\n"
 	"3:"
-	: "=a" (__res), "+D" (cs), "+S" (ct) : : "cc", "memory");
+	:"=a" (__res),"+D" (cs),"+S" (ct)::"cc","memory");
 return __res;
 }
 
 extern inline int strncmp(const char * cs,const char * ct,int count)
 {
-register int __res;
-__asm__ volatile ("cld\n"
+register int __res __asm__("ax");
+__asm__("cld\n"
 	"1:\tdecl %3\n\t"
 	"js 2f\n\t"
 	"lodsb\n\t"
@@ -127,14 +127,14 @@ __asm__ volatile ("cld\n"
 	"jl 4f\n\t"
 	"negl %%eax\n"
 	"4:"
-	: "=a" (__res), "+D" (cs), "+S" (ct), "+c" (count) : : "cc", "memory");
+	:"=a" (__res),"+D" (cs),"+S" (ct),"+c" (count)::"cc","memory");
 return __res;
 }
 
 extern inline char * strchr(const char * s,char c)
 {
-register char * __res;
-__asm__ volatile ("cld\n\t"
+register char * __res __asm__("ax");
+__asm__("cld\n\t"
 	"movb %%al,%%ah\n"
 	"1:\tlodsb\n\t"
 	"cmpb %%ah,%%al\n\t"
@@ -144,15 +144,14 @@ __asm__ volatile ("cld\n\t"
 	"movl $1,%1\n"
 	"2:\tmovl %1,%0\n\t"
 	"decl %0"
-	: "=a" (__res), "+S" (s) : "0" ((unsigned int)(unsigned char)c) : "cc", "memory");
+	:"=a" (__res),"+S" (s):"0" (c):"cc","memory");
 return __res;
 }
 
 extern inline char * strrchr(const char * s,char c)
 {
-register char * __res;
-unsigned int search = (unsigned char)c;
-__asm__ volatile ("cld\n\t"
+register char * __res __asm__("dx");
+__asm__("cld\n\t"
 	"movb %%al,%%ah\n"
 	"1:\tlodsb\n\t"
 	"cmpb %%ah,%%al\n\t"
@@ -161,16 +160,16 @@ __asm__ volatile ("cld\n\t"
 	"decl %0\n"
 	"2:\ttestb %%al,%%al\n\t"
 	"jne 1b"
-	: "=d" (__res), "+S" (s), "+a" (search) : "0" (0) : "cc", "memory");
+	:"=d" (__res),"+S" (s),"+a" (c):"0" (0):"cc","memory");
 return __res;
 }
 
 extern inline int strspn(const char * cs, const char * ct)
 {
-const char * __res = cs;
-unsigned int zero = 0, scan = -1;
-__asm__ volatile ("cld\n\t"
-	"movl %3,%%edi\n\t"
+register char * __res __asm__("si");
+int __a = 0,__c = 0xffffffff;
+__asm__("cld\n\t"
+	"movl %4,%%edi\n\t"
 	"repne\n\t"
 	"scasb\n\t"
 	"notl %%ecx\n\t"
@@ -179,23 +178,23 @@ __asm__ volatile ("cld\n\t"
 	"1:\tlodsb\n\t"
 	"testb %%al,%%al\n\t"
 	"je 2f\n\t"
-	"movl %3,%%edi\n\t"
+	"movl %4,%%edi\n\t"
 	"movl %%edx,%%ecx\n\t"
 	"repne\n\t"
 	"scasb\n\t"
 	"je 1b\n"
 	"2:\tdecl %0"
-	: "+&S" (__res), "+&a" (zero), "+&c" (scan) : "g" (ct)
-	: "dx", "di", "cc", "memory");
+	:"=&S" (__res),"+&a" (__a),"+&c" (__c)
+	:"0" (cs),"g" (ct):"dx","di","cc","memory");
 return __res-cs;
 }
 
 extern inline int strcspn(const char * cs, const char * ct)
 {
-const char * __res = cs;
-unsigned int zero = 0, scan = -1;
-__asm__ volatile ("cld\n\t"
-	"movl %3,%%edi\n\t"
+register char * __res __asm__("si");
+int __a = 0,__c = 0xffffffff;
+__asm__("cld\n\t"
+	"movl %4,%%edi\n\t"
 	"repne\n\t"
 	"scasb\n\t"
 	"notl %%ecx\n\t"
@@ -204,23 +203,23 @@ __asm__ volatile ("cld\n\t"
 	"1:\tlodsb\n\t"
 	"testb %%al,%%al\n\t"
 	"je 2f\n\t"
-	"movl %3,%%edi\n\t"
+	"movl %4,%%edi\n\t"
 	"movl %%edx,%%ecx\n\t"
 	"repne\n\t"
 	"scasb\n\t"
 	"jne 1b\n"
 	"2:\tdecl %0"
-	: "+&S" (__res), "+&a" (zero), "+&c" (scan) : "g" (ct)
-	: "dx", "di", "cc", "memory");
+	:"=&S" (__res),"+&a" (__a),"+&c" (__c)
+	:"0" (cs),"g" (ct):"dx","di","cc","memory");
 return __res-cs;
 }
 
 extern inline char * strpbrk(const char * cs,const char * ct)
 {
-const char * __res = cs;
-unsigned int zero = 0, scan = -1;
-__asm__ volatile ("cld\n\t"
-	"movl %3,%%edi\n\t"
+register char * __res __asm__("si");
+int __a = 0,__c = 0xffffffff;
+__asm__("cld\n\t"
+	"movl %4,%%edi\n\t"
 	"repne\n\t"
 	"scasb\n\t"
 	"notl %%ecx\n\t"
@@ -229,7 +228,7 @@ __asm__ volatile ("cld\n\t"
 	"1:\tlodsb\n\t"
 	"testb %%al,%%al\n\t"
 	"je 2f\n\t"
-	"movl %3,%%edi\n\t"
+	"movl %4,%%edi\n\t"
 	"movl %%edx,%%ecx\n\t"
 	"repne\n\t"
 	"scasb\n\t"
@@ -238,23 +237,23 @@ __asm__ volatile ("cld\n\t"
 	"jmp 3f\n"
 	"2:\txorl %0,%0\n"
 	"3:"
-	: "+&S" (__res), "+&a" (zero), "+&c" (scan) : "g" (ct)
-	: "dx", "di", "cc", "memory");
-return (char *) __res;
+	:"=&S" (__res),"+&a" (__a),"+&c" (__c)
+	:"0" (cs),"g" (ct):"dx","di","cc","memory");
+return __res;
 }
 
 extern inline char * strstr(const char * cs,const char * ct)
 {
-unsigned long __res = 0;
-unsigned int scan = -1;
-__asm__ volatile ("cld\n\t" \
-	"movl %3,%%edi\n\t"
+register char * __res __asm__("ax");
+int __c = 0xffffffff;
+__asm__("cld\n\t" \
+	"movl %4,%%edi\n\t"
 	"repne\n\t"
 	"scasb\n\t"
 	"notl %%ecx\n\t"
 	"decl %%ecx\n\t"	/* NOTE! This also sets Z if searchstring='' */
 	"movl %%ecx,%%edx\n"
-	"1:\tmovl %3,%%edi\n\t"
+	"1:\tmovl %4,%%edi\n\t"
 	"movl %%esi,%%eax\n\t"
 	"movl %%edx,%%ecx\n\t"
 	"repe\n\t"
@@ -266,20 +265,20 @@ __asm__ volatile ("cld\n\t" \
 	"jne 1b\n\t"
 	"xorl %%eax,%%eax\n\t"
 	"2:"
-	: "+&a" (__res), "+&c" (scan), "+&S" (cs) : "g" (ct)
-	: "dx", "di", "cc", "memory");
-return (char *) __res;
+	:"=&a" (__res),"+&c" (__c),"+&S" (cs)
+	:"0" (0),"g" (ct):"dx","di","cc","memory");
+return __res;
 }
 
 extern inline int strlen(const char * s)
 {
-register int __res;
-__asm__ volatile ("cld\n\t"
+register int __res __asm__("cx");
+__asm__("cld\n\t"
 	"repne\n\t"
 	"scasb\n\t"
 	"notl %0\n\t"
 	"decl %0"
-	: "=c" (__res), "+D" (s) : "a" (0), "0" (-1) : "cc", "memory");
+	:"=c" (__res),"+D" (s):"a" (0),"0" (0xffffffff):"cc","memory");
 return __res;
 }
 
@@ -287,7 +286,7 @@ extern char * ___strtok;
 
 extern inline char * strtok(char * s,const char * ct)
 {
-register char * __res;
+register char * __res __asm__("bx");
 __asm__ volatile ("testl %1,%1\n\t"
 	"jne 1f\n\t"
 	"testl %0,%0\n\t"
@@ -338,46 +337,48 @@ __asm__ volatile ("testl %1,%1\n\t"
 	"jne 8f\n\t"
 	"movl %0,%1\n"
 	"8:"
-	: "=&b" (__res), "=&S" (___strtok)
+	:"=&b" (__res),"=&S" (___strtok)
 	:"0" (___strtok),"1" (s),"g" (ct)
-	: "ax", "cx", "dx", "di", "cc", "memory");
+	:"ax","cx","dx","di","cc","memory");
 return __res;
 }
 
 extern inline void * memcpy(void * dest,const void * src, int n)
 {
-void *out = dest;
+void * __dest = dest;
 __asm__ volatile ("cld\n\t"
 	"rep\n\t"
 	"movsb"
-	: "+c" (n), "+S" (src), "+D" (out) : : "memory");
+	:"+c" (n),"+S" (src),"+D" (__dest)::"memory");
 return dest;
 }
 
 extern inline void * memmove(void * dest,const void * src, int n)
 {
-void *out = dest;
+const void * __src;
+void * __dest;
+int __n;
+
 if (dest<src)
 __asm__ volatile ("cld\n\t"
 	"rep\n\t"
 	"movsb"
-	: "+c" (n), "+S" (src), "+D" (out) : : "memory");
-else {
-out += n-1;
-src += n-1;
+	:"=c" (__n),"=S" (__src),"=D" (__dest)
+	:"0" (n),"1" (src),"2" (dest):"memory");
+else
 __asm__ volatile ("std\n\t"
 	"rep\n\t"
 	"movsb\n\t"
 	"cld"
-	: "+c" (n), "+S" (src), "+D" (out) : : "memory");
-}
+	:"=c" (__n),"=S" (__src),"=D" (__dest)
+	:"0" (n),"1" (src+n-1),"2" (dest+n-1):"memory");
 return dest;
 }
 
 extern inline int memcmp(const void * cs,const void * ct,int count)
 {
-register int __res;
-__asm__ volatile ("testl %3,%3\n\t"
+register int __res __asm__("ax");
+__asm__("testl %3,%3\n\t"
 	"cld\n\t"
 	"repe\n\t"
 	"cmpsb\n\t"
@@ -386,33 +387,33 @@ __asm__ volatile ("testl %3,%3\n\t"
 	"jl 1f\n\t"
 	"negl %%eax\n"
 	"1:"
-	: "=a" (__res), "+D" (cs), "+S" (ct), "+c" (count)
-	: "0" (0) : "cc", "memory");
+	:"=a" (__res),"+D" (cs),"+S" (ct),"+c" (count)
+	:"0" (0):"cc","memory");
 return __res;
 }
 
 extern inline void * memchr(const void * cs,char c,int count)
 {
-register void * __res;
+register void * __res __asm__("di");
 if (!count)
 	return NULL;
-__asm__ volatile ("cld\n\t"
+__asm__("cld\n\t"
 	"repne\n\t"
 	"scasb\n\t"
 	"je 1f\n\t"
 	"movl $1,%0\n"
 	"1:\tdecl %0"
-	: "=D" (__res), "+c" (count) : "a" (c), "0" (cs) : "cc", "memory");
+	:"=D" (__res),"+c" (count):"a" (c),"0" (cs):"cc","memory");
 return __res;
 }
 
 extern inline void * memset(void * s,char c,int count)
 {
-void *out = s;
+void * __s = s;
 __asm__ volatile ("cld\n\t"
 	"rep\n\t"
 	"stosb"
-	: "+D" (out), "+c" (count) : "a" (c) : "memory");
+	:"+D" (__s),"+c" (count):"a" (c):"memory");
 return s;
 }
 

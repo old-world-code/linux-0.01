@@ -65,17 +65,15 @@ static void rw_abs_hd(int rw,unsigned int nr,unsigned int sec,unsigned int head,
 	unsigned int cyl,struct buffer_head * bh);
 void hd_init(void);
 
-static inline void port_read(unsigned short port, char *buf, int words)
-{
-	__asm__ volatile ("cld; rep; insw"
-		: "+D" (buf), "+c" (words) : "d" (port) : "memory");
-}
+#define port_read(port,buf,nr) {\
+long __d,__c; \
+__asm__ volatile ("cld;rep;insw" \
+	:"=D" (__d),"=c" (__c):"d" (port),"0" (buf),"1" (nr):"memory"); }
 
-static inline void port_write(unsigned short port, const char *buf, int words)
-{
-	__asm__ volatile ("cld; rep; outsw"
-		: "+S" (buf), "+c" (words) : "d" (port) : "memory");
-}
+#define port_write(port,buf,nr) {\
+long __s,__c; \
+__asm__ volatile ("cld;rep;outsw" \
+	:"=S" (__s),"=c" (__c):"d" (port),"0" (buf),"1" (nr):"memory"); }
 
 extern void hd_interrupt(void);
 

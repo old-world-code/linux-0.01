@@ -89,7 +89,7 @@ typedef void (*blk_fn)(int rw, struct buffer_head * bh);
 
 static blk_fn rd_blk[]={
 	NULL,		/* nodev */
-	rw_ram_root,	/* dev mem, minor 1 is the RAM root */
+	rw_ram_root,	/* dev mem */
 	NULL,		/* dev fd */
 	rw_hd,		/* dev hd */
 	NULL,		/* dev ttyx */

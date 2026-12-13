@@ -13,18 +13,21 @@ __asm__ ("movl %%esp,%%eax\n\t" \
 	"movw %%ax,%%gs" \
 	:::"ax","memory")
 
-#define sti() __asm__ volatile ("sti":::"memory")
-#define cli() __asm__ volatile ("cli":::"memory")
+#define sti() __asm__ ("sti":::"memory")
+#define cli() __asm__ ("cli":::"memory")
 #define nop() __asm__ ("nop"::)
 
 #define iret() __asm__ ("iret"::)
 
-#define _set_gate(gate_addr,type,dpl,addr) do { \
-	unsigned long offset = (unsigned long) (addr); \
-	(gate_addr)->a = 0x00080000 | (offset & 0xffff); \
-	(gate_addr)->b = (offset & 0xffff0000) | 0x8000 | \
-		((dpl) << 13) | ((type) << 8); \
-} while (0)
+#define _set_gate(gate_addr,type,dpl,addr) {\
+unsigned long __a = 0x00080000, __d = (unsigned long) (addr); \
+__asm__ volatile ("movw %%dx,%%ax\n\t" \
+	"movw %4,%%dx\n\t" \
+	"movl %%eax,%0\n\t" \
+	"movl %%edx,%1" \
+	:"=m" ((gate_addr)->a),"=m" ((gate_addr)->b), \
+	 "+&a" (__a),"+&d" (__d) \
+	:"i" ((short) (0x8000+(dpl<<13)+(type<<8)))); }
 
 #define set_intr_gate(n,addr) \
 	_set_gate(&idt[n],14,0,addr)
@@ -45,12 +48,19 @@ __asm__ ("movl %%esp,%%eax\n\t" \
 	*((gate_addr)+1) = (((base) & 0x0000ffff)<<16) | \
 		((limit) & 0x0ffff); }
 
-#define _set_tssldt_desc(desc,addr,type) do { \
-	unsigned long base = (unsigned long) (addr); \
-	(desc)->a = (base << 16) | 104; \
-	(desc)->b = (base & 0xff000000) | ((base >> 16) & 0xff) | \
-		((type) << 8); \
-} while (0)
+#define _set_tssldt_desc(n,addr,type) {\
+unsigned long __base = (unsigned long) (addr); \
+__asm__ volatile ("movw $104,%1\n\t" \
+	"movw %%ax,%2\n\t" \
+	"rorl $16,%%eax\n\t" \
+	"movb %%al,%3\n\t" \
+	"movb $" type ",%4\n\t" \
+	"movb $0x00,%5\n\t" \
+	"movb %%ah,%6\n\t" \
+	"rorl $16,%%eax" \
+	:"+&a" (__base),"=m" (*(short *) (n)),"=m" (*(short *) (n+2)), \
+	 "=m" (*(n+4)),"=m" (*(n+5)),"=m" (*(n+6)),"=m" (*(n+7)) \
+	::"cc"); }
 
-#define set_tss_desc(n,addr) _set_tssldt_desc((n),addr,0x89)
-#define set_ldt_desc(n,addr) _set_tssldt_desc((n),addr,0x82)
+#define set_tss_desc(n,addr) _set_tssldt_desc(((char *) (n)),addr,"0x89")
+#define set_ldt_desc(n,addr) _set_tssldt_desc(((char *) (n)),addr,"0x82")

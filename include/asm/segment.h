@@ -24,15 +24,15 @@ extern inline unsigned long get_fs_long(const unsigned long *addr)
 
 extern inline void put_fs_byte(char val,char *addr)
 {
-__asm__ volatile ("movb %1,%%fs:%0":"=m" (*addr):"q" (val):"memory");
+__asm__ ("movb %0,%%fs:%1"::"q" (val),"m" (*addr):"memory");
 }
 
 extern inline void put_fs_word(short val,short * addr)
 {
-__asm__ volatile ("movw %1,%%fs:%0":"=m" (*addr):"r" (val):"memory");
+__asm__ ("movw %0,%%fs:%1"::"r" (val),"m" (*addr):"memory");
 }
 
 extern inline void put_fs_long(unsigned long val,unsigned long * addr)
 {
-__asm__ volatile ("movl %1,%%fs:%0":"=m" (*addr):"r" (val):"memory");
+__asm__ ("movl %0,%%fs:%1"::"r" (val),"m" (*addr):"memory");
 }

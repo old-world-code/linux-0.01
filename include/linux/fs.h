@@ -21,7 +21,7 @@
  * 7 - unnamed pipes
  */
 
-#define IS_BLOCKDEV(x) ((x)>=1 && (x)<=3)
+#define IS_BLOCKDEV(x) ((x)==1 || (x)==2 || (x)==3)
 
 #define READ 0
 #define WRITE 1

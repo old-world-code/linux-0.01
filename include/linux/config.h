@@ -24,7 +24,7 @@
 #define BUFFER_END 0xA0000
 #endif
 
-/* The boot image contains a writable Minix root in memory. */
+/* Root device at bootup. */
 #define RAM_ROOT_DEV 0x0101
 #ifndef ROOT_DEV
 #define ROOT_DEV RAM_ROOT_DEV

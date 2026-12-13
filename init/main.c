@@ -16,7 +16,7 @@
  */
 extern inline __attribute__((always_inline)) _syscall0(int,fork)
 extern inline __attribute__((always_inline)) _syscall0(int,pause)
-extern inline __attribute__((always_inline)) _syscall0(int,setup)
+static inline _syscall0(int,setup)
 extern inline __attribute__((always_inline)) _syscall0(int,sync)
 
 #include <linux/tty.h>

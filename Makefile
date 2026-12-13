@@ -1,79 +1,108 @@
-# Makefile for Linux 0.01.
+#
+# Makefile for linux.
+# If you don't have '-mstring-insns' in your gcc (and nobody but me has :-)
+# remove them from the CFLAGS defines.
+#
 
-.DEFAULT_GOAL := all
+AS	=as
+LD	=ld
+LDFLAGS	=-s -x
+CC	=gcc
+CFLAGS	=-Wall -O -fstrength-reduce -fomit-frame-pointer
+CPP	=gcc -E -nostdinc -Iinclude
+OBJCOPY	?=objcopy
+PYTHON	?=python3
+QEMU	?=qemu-system-i386
+MKISOFS	?=$(if $(shell command -v mkisofs),mkisofs,xorriso -as mkisofs)
 
-INCLUDE = include
 include Rules.mk
 
-OBJCOPY ?= objcopy
-PYTHON ?= python3
-QEMU ?= qemu-system-i386
-MKISOFS ?= $(if $(shell command -v mkisofs),mkisofs,xorriso -as mkisofs)
+ARCHIVES=kernel/kernel.o mm/mm.o fs/fs.o
+LIBS	=lib/lib.a
+USER_BINS=user/sh.bin user/update.bin
+USER_OBJS=$(USER_BINS:.bin=.o)
 
-ARCHIVES = kernel/kernel.o mm/mm.o fs/fs.o
-LIBS = lib/lib.a
-SYSTEM_OBJS = boot/head.o init/main.o $(ARCHIVES) $(LIBS) boot/rootfs.o
-USER_BINS = user/sh.bin user/update.bin
-USER_OBJS = $(USER_BINS:.bin=.o)
+.c.s:
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(KERNEL_CFLAGS) \
+	-nostdinc -Iinclude -S -o $*.s $<
+.s.o:
+	$(AS) --32 $(ASFLAGS) -c -o $*.o $<
+.c.o:
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(KERNEL_CFLAGS) -MMD -MP \
+	-nostdinc -Iinclude -c -o $*.o $<
 
-.PHONY: all iso qemu clean backup dep FORCE
-all: Image
+all:	Image
 
 Image: boot/boot tools/system.bin
-	cat $^ > $@
-	truncate -s 1440K $@
+	cat boot/boot tools/system.bin > Image
+	truncate -s 1440K Image
+	sync
 
-iso: linux-0.01.iso
+boot/head.o: boot/head.s
 
-linux-0.01.iso: Image
-	$(MKISOFS) -o $@ -V LINUX_0_01 -b boot.img -c boot.cat -graft-points boot.img=Image
-
-qemu: Image
-	$(QEMU) -machine pc -m 8M -boot a -drive file=Image,format=raw,if=floppy,readonly=on $(QEMUFLAGS)
-
-boot/boot: boot/boot.s tools/system.bin
-	$(AS) --32 $(ASFLAGS) --defsym SYSSECTORS=$$((($$(wc -c < tools/system.bin) + 511) / 512)) -o boot/boot.o $<
-	$(LD) -m elf_i386 -Ttext 0 -e 0 -o boot/boot.elf boot/boot.o
-	$(OBJCOPY) -O binary -j .text boot/boot.elf $@
+tools/system:	boot/head.o init/main.o \
+		$(ARCHIVES) $(LIBS) boot/rootfs.o tools/kernel.ld
+	$(LD) -m elf_i386 -z noexecstack $(LDFLAGS) -M -T tools/kernel.ld \
+	boot/head.o init/main.o \
+	$(ARCHIVES) \
+	$(LIBS) \
+	boot/rootfs.o \
+	-o tools/system > System.map
 
 tools/system.bin: tools/system
-	$(OBJCOPY) -O binary $< $@
+	$(OBJCOPY) -O binary tools/system tools/system.bin
 
-tools/system: $(SYSTEM_OBJS) tools/kernel.ld
-	$(LD) -m elf_i386 -z noexecstack $(LDFLAGS) -Map=System.map -T tools/kernel.ld -o $@ $(SYSTEM_OBJS)
+kernel/kernel.o: FORCE
+	(cd kernel; make)
+
+mm/mm.o: FORCE
+	(cd mm; make)
+
+fs/fs.o: FORCE
+	(cd fs; make)
+
+lib/lib.a: FORCE
+	(cd lib; make)
+
+boot/boot:	boot/boot.s tools/system.bin
+	$(AS) --32 $(ASFLAGS) --defsym \
+		SYSSECTORS=$$((($$(wc -c < tools/system.bin) + 511) / 512)) -o boot/boot.o boot/boot.s
+	$(LD) -m elf_i386 -Ttext 0 -e 0 -s -o boot/boot.elf boot/boot.o
+	$(OBJCOPY) -O binary -j .text boot/boot.elf boot/boot
 
 boot/rootfs.o: Root.img
 
 Root.img: tools/mkroot.py $(USER_BINS)
-	$(PYTHON) $< $@ $(USER_BINS)
+	$(PYTHON) tools/mkroot.py Root.img $(USER_BINS)
 
 $(USER_BINS): %.bin: %.o user/user.ld
 	$(LD) -m elf_i386 $(LDFLAGS) -T user/user.ld --oformat=binary -o $@ $<
 
 $(USER_OBJS): %.o: %.c user/syscall.h
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(I386_CFLAGS) -nostdinc -Iinclude -MMD -MP -c -o $@ $<
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(I386_CFLAGS) \
+	-nostdinc -Iinclude -MMD -MP -c -o $@ $<
 
-kernel/kernel.o: FORCE
-	$(MAKE) -C kernel
+iso: linux-0.01.iso
 
-mm/mm.o: FORCE
-	$(MAKE) -C mm
+linux-0.01.iso: Image
+	$(MKISOFS) -o linux-0.01.iso -V LINUX_0_01 -b boot.img -c boot.cat \
+		-graft-points boot.img=Image
 
-fs/fs.o: FORCE
-	$(MAKE) -C fs
+qemu: Image
+	$(QEMU) -machine pc -m 8M -boot a \
+		-drive file=Image,format=raw,if=floppy,readonly=on $(QEMUFLAGS)
 
-lib/lib.a: FORCE
-	$(MAKE) -C lib
+.PHONY: all iso qemu clean backup dep FORCE
 
 clean:
-	rm -f Image Root.img linux-0.01.iso System.map tmp_make boot/boot core
-	rm -f init/*.o init/*.d boot/*.o boot/boot.elf tools/system tools/system.bin tools/build user/*.o user/*.d user/*.bin
-	$(MAKE) -C mm clean
-	$(MAKE) -C fs clean
-	$(MAKE) -C kernel clean
-	$(MAKE) -C lib clean
-
--include init/main.d $(USER_OBJS:.o=.d)
+	rm -f Image System.map tmp_make boot/boot core
+	rm -f init/*.o boot/*.o tools/system tools/build
+	rm -f Root.img linux-0.01.iso init/*.d boot/boot.elf tools/system.bin \
+		user/*.o user/*.d user/*.bin
+	(cd mm;make clean)
+	(cd fs;make clean)
+	(cd kernel;make clean)
+	(cd lib;make clean)
 
 backup: clean
 	(cd .. ; tar cf - linux | compress16 - > backup.Z)
@@ -83,9 +112,11 @@ dep:
 	sed '/\#\#\# Dependencies/q' < Makefile > tmp_make
 	(for i in init/*.c;do echo -n "init/";$(CPP) -M $$i;done) >> tmp_make
 	cp tmp_make Makefile
-	$(MAKE) -C fs dep
-	$(MAKE) -C kernel dep
-	$(MAKE) -C mm dep
+	(cd fs; make dep)
+	(cd kernel; make dep)
+	(cd mm; make dep)
+
+-include init/main.d $(USER_OBJS:.o=.d)
 
 ### Dependencies:
 init/main.o : init/main.c include/unistd.h include/sys/stat.h \

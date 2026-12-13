@@ -6,17 +6,35 @@
 # unless it's something special (ie not a .c file).
 #
 
-INCLUDE = ../include
+AR	=ar
+AS	=as
+LD	=ld
+LDFLAGS	=-s -x
+CC	=gcc
+CFLAGS	=-Wall -O -fstrength-reduce -fomit-frame-pointer \
+	-finline-functions -nostdinc -I../include
+CPP	=gcc -E -nostdinc -I../include
+
 include ../Rules.mk
+
+.c.s:
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(KERNEL_CFLAGS) \
+	-S -o $*.s $<
+.s.o:
+	$(AS) --32 $(ASFLAGS) -c -o $*.o $<
+.c.o:
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(KERNEL_CFLAGS) -MMD -MP \
+	-c -o $*.o $<
 
 OBJS  = ctype.o _exit.o open.o close.o errno.o write.o dup.o setsid.o \
 	execve.o wait.o string.o
 
 lib.a: $(OBJS)
 	$(AR) rcs lib.a $(OBJS)
+	sync
 
 clean:
-	rm -f core *.o *.a *.d tmp_make
+	rm -f core *.o *.a tmp_make *.d
 	for i in *.c;do rm -f `basename $$i .c`.s;done
 
 dep:

@@ -1,15 +1,31 @@
-INCLUDE = ../include
+AR	=ar
+AS	=as
+CC	=gcc
+LD	=ld
+CFLAGS	=-Wall -O -fstrength-reduce -fomit-frame-pointer \
+	-nostdinc -I../include
+CPP	=gcc -E -nostdinc -I../include
+
 include ../Rules.mk
+
+.c.s:
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(KERNEL_CFLAGS) \
+	-S -o $*.s $<
+.c.o:
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(KERNEL_CFLAGS) -MMD -MP \
+	-c -o $*.o $<
+.s.o:
+	$(AS) --32 $(ASFLAGS) -o $*.o $<
 
 OBJS=	open.o read_write.o inode.o file_table.o buffer.o super.o \
 	block_dev.o char_dev.o file_dev.o stat.o exec.o pipe.o namei.o \
 	bitmap.o fcntl.o ioctl.o tty_ioctl.o truncate.o
 
 fs.o: $(OBJS)
-	$(LD) -m elf_i386 $(LDFLAGS) -r -o fs.o $(OBJS)
+	$(LD) -m elf_i386 -r -o fs.o $(OBJS)
 
 clean:
-	rm -f core *.o *.a *.d tmp_make
+	rm -f core *.o *.a tmp_make *.d
 	for i in *.c;do rm -f `basename $$i .c`.s;done
 
 dep:

@@ -64,56 +64,75 @@ static inline void set_origin(void)
 	sti();
 }
 
-static inline void scroll_up(unsigned long to, unsigned long from, long count)
-{
-	__asm__ volatile ("cld\n\t"
-		"rep movsl\n\t"
-		"movl %4,%%ecx\n\t"
-		"rep stosw"
-		: "+&c" (count), "+&D" (to), "+&S" (from)
-		: "a" (0x0720), "g" (columns) : "memory");
-}
-
 static void scrup(void)
 {
+	long __c,__d,__s;
+
 	if (!top && bottom==lines) {
 		origin += columns<<1;
 		pos += columns<<1;
 		scr_end += columns<<1;
 		if (scr_end>SCREEN_END) {
-			scroll_up(SCREEN_START, origin, (lines-1)*columns>>1);
+			__asm__ volatile ("cld\n\t"
+				"rep\n\t"
+				"movsl\n\t"
+				"movl %7,%%ecx\n\t"
+				"rep\n\t"
+				"stosw"
+				:"=&c" (__c),"=&D" (__d),"=&S" (__s)
+				:"a" (0x0720),
+				"0" ((lines-1)*columns>>1),
+				"1" (SCREEN_START),
+				"2" (origin),"m" (columns)
+				:"memory");
 			scr_end -= origin-SCREEN_START;
 			pos -= origin-SCREEN_START;
 			origin = SCREEN_START;
 		} else {
-			long count = columns >> 1;
-			unsigned long to = scr_end - (columns << 1);
-			__asm__ volatile ("cld; rep stosl"
-				: "+c" (count), "+D" (to)
-				: "a" (0x07200720) : "memory");
+			__asm__ volatile ("cld\n\t"
+				"rep\n\t"
+				"stosl"
+				:"=c" (__c),"=D" (__d)
+				:"a" (0x07200720),
+				 "0" (columns>>1),
+				 "1" (scr_end-(columns<<1))
+				:"memory");
 		}
 		set_origin();
 	} else {
-		scroll_up(origin+(columns<<1)*top,
-			origin+(columns<<1)*(top+1),
-			(bottom-top-1)*columns>>1);
+		__asm__ volatile ("cld\n\t"
+			"rep\n\t"
+			"movsl\n\t"
+			"movl %7,%%ecx\n\t"
+			"rep\n\t"
+			"stosw"
+			:"=&c" (__c),"=&D" (__d),"=&S" (__s)
+			:"a" (0x0720),
+			"0" ((bottom-top-1)*columns>>1),
+			"1" (origin+(columns<<1)*top),
+			"2" (origin+(columns<<1)*(top+1)),"m" (columns)
+			:"memory");
 	}
 }
 
 static void scrdown(void)
 {
-	long count = (bottom-top-1)*columns>>1;
-	unsigned long to = origin+(columns<<1)*bottom-4;
-	unsigned long from = origin+(columns<<1)*(bottom-1)-4;
+	long __c,__d,__s;
 
 	__asm__ volatile ("std\n\t"
-		"rep movsl\n\t"
+		"rep\n\t"
+		"movsl\n\t"
 		"addl $2,%%edi\n\t"	/* %edi has been decremented by 4 */
-		"movl %4,%%ecx\n\t"
-		"rep stosw\n\t"
+		"movl %7,%%ecx\n\t"
+		"rep\n\t"
+		"stosw\n\t"
 		"cld"
-		: "+&c" (count), "+&D" (to), "+&S" (from)
-		: "a" (0x0720), "g" (columns) : "cc", "memory");
+		:"=&c" (__c),"=&D" (__d),"=&S" (__s)
+		:"a" (0x0720),
+		"0" ((bottom-top-1)*columns>>1),
+		"1" (origin+(columns<<1)*bottom-4),
+		"2" (origin+(columns<<1)*(bottom-1)-4),"m" (columns)
+		:"cc","memory");
 }
 
 static void lf(void)
@@ -172,8 +191,11 @@ static void csi_J(int par)
 		default:
 			return;
 	}
-	__asm__ volatile ("cld; rep stosw"
-		: "+c" (count), "+D" (start) : "a" (0x0720) : "memory");
+	__asm__ volatile ("cld\n\t"
+		"rep\n\t"
+		"stosw\n\t"
+		:"+c" (count),"+D" (start)
+		:"a" (0x0720):"memory");
 }
 
 static void csi_K(int par)
@@ -199,8 +221,11 @@ static void csi_K(int par)
 		default:
 			return;
 	}
-	__asm__ volatile ("cld; rep stosw"
-		: "+c" (count), "+D" (start) : "a" (0x0720) : "memory");
+	__asm__ volatile ("cld\n\t"
+		"rep\n\t"
+		"stosw\n\t"
+		:"+c" (count),"+D" (start)
+		:"a" (0x0720):"memory");
 }
 
 void csi_m(void)
@@ -355,6 +380,7 @@ void con_write(struct tty_struct * tty)
 {
 	int nr;
 	char c;
+	unsigned short __a;
 
 	nr = CHARS(tty->write_q);
 	while (nr--) {
@@ -367,8 +393,10 @@ void con_write(struct tty_struct * tty)
 						pos -= columns<<1;
 						lf();
 					}
-					*(volatile unsigned short *)pos =
-						(attr << 8) | (unsigned char)c;
+					__asm__ volatile ("movb %2,%%ah\n\t"
+						"movw %%ax,%1\n\t"
+						:"=&a" (__a),"=m" (*(short *)pos)
+						:"m" (attr),"0" ((unsigned short)c));
 					pos += 2;
 					x++;
 				} else if (c==27)

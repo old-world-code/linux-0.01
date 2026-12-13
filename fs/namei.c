@@ -52,20 +52,19 @@ static int permission(struct m_inode * inode,int mask)
  */
 static int match(int len,const char * name,struct dir_entry * de)
 {
-	int same = 0;
-	const char *entry;
+	register int same __asm__("ax");
+	const char * entry;
 
 	if (!de || !de->inode || len > NAME_LEN)
 		return 0;
 	if (len < NAME_LEN && de->name[len])
 		return 0;
-	entry = de->name;
-	__asm__ volatile ("testl %3,%3\n\t"
-		"cld\n\t"
+	__asm__("cld\n\t"
 		"fs ; repe ; cmpsb\n\t"
 		"setz %%al"
-		: "+a" (same), "+S" (name), "+D" (entry), "+c" (len)
-		: : "cc", "memory");
+		:"=a" (same),"+S" (name),"=D" (entry),"+c" (len)
+		:"0" (0),"2" (de->name)
+		:"cc","memory");
 	return same;
 }
 

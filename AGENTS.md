@@ -1,5 +1,8 @@
 # Linux 0.01
 
+- Preserve Linus's original source and Makefile spelling, spacing, and layout.
+  Change existing lines only when the modern build or runtime requires it.
+  Translate assembly syntax as needed for GNU as.
 - Keep the kernel and bundled programs on the 32-bit i386 ABI. The kernel's
   original startup and paging code require a flat payload at physical
   address zero. Keep the ELF link layout in `tools/kernel.ld` and the BIOS

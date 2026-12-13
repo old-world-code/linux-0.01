@@ -18,17 +18,20 @@ extern int sys_close(int fd);
  */
 #define MAX_ARG_PAGES 32
 
-static inline void cp_block(const char *from, unsigned long to)
-{
-	int count = BLOCK_SIZE / 4;
-	__asm__ volatile ("pushl $0x10\n\t"
-		"pushl $0x17\n\t"
-		"pop %%es\n\t"
-		"cld\n\t"
-		"rep movsl\n\t"
-		"pop %%es"
-		: "+c" (count), "+S" (from), "+D" (to) : : "memory");
-}
+#define cp_block(from,to) ({ \
+int __count; \
+const char * __from; \
+unsigned long __to; \
+__asm__ volatile ("pushl $0x10\n\t" \
+	"pushl $0x17\n\t" \
+	"pop %%es\n\t" \
+	"cld\n\t" \
+	"rep\n\t" \
+	"movsl\n\t" \
+	"pop %%es" \
+	:"=c" (__count),"=S" (__from),"=D" (__to) \
+	:"0" (BLOCK_SIZE/4),"1" (from),"2" (to):"memory"); \
+})
 
 /*
  * read_head() reads blocks 1-6 (not 0). Block 0 has already been
