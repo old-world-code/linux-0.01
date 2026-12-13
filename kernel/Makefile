@@ -6,23 +6,8 @@
 # unless it's something special (ie not a .c file).
 #
 
-AR	=gar
-AS	=gas
-LD	=gld
-LDFLAGS	=-s -x
-CC	=gcc
-CFLAGS	=-Wall -O -fstrength-reduce -fomit-frame-pointer -fcombine-regs \
-	-finline-functions -mstring-insns -nostdinc -I../include
-CPP	=gcc -E -nostdinc -I../include
-
-.c.s:
-	$(CC) $(CFLAGS) \
-	-S -o $*.s $<
-.s.o:
-	$(AS) -c -o $*.o $<
-.c.o:
-	$(CC) $(CFLAGS) \
-	-c -o $*.o $<
+INCLUDE = ../include
+include ../Rules.mk
 
 OBJS  = sched.o system_call.o traps.o asm.o fork.o \
 	panic.o printk.o vsprintf.o tty_io.o console.o \
@@ -30,11 +15,10 @@ OBJS  = sched.o system_call.o traps.o asm.o fork.o \
 	mktime.o
 
 kernel.o: $(OBJS)
-	$(LD) -r -o kernel.o $(OBJS)
-	sync
+	$(LD) -m elf_i386 $(LDFLAGS) -r -o kernel.o $(OBJS)
 
 clean:
-	rm -f core *.o *.a tmp_make
+	rm -f core *.o *.a *.d tmp_make
 	for i in *.c;do rm -f `basename $$i .c`.s;done
 
 dep:
@@ -42,6 +26,8 @@ dep:
 	(for i in *.c;do echo -n `echo $$i | sed 's,\.c,\.s,'`" "; \
 		$(CPP) -M $$i;done) >> tmp_make
 	cp tmp_make Makefile
+
+-include $(OBJS:.o=.d)
 
 ### Dependencies:
 console.s console.o : console.c ../include/linux/sched.h ../include/linux/head.h \

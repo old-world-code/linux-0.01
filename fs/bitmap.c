@@ -4,37 +4,42 @@
 #include <linux/sched.h>
 #include <linux/kernel.h>
 
-#define clear_block(addr) \
-__asm__("cld\n\t" \
-	"rep\n\t" \
-	"stosl" \
-	::"a" (0),"c" (BLOCK_SIZE/4),"D" ((long) (addr)):"cx","di")
+static inline void clear_block(char *addr)
+{
+	int count = BLOCK_SIZE / 4;
+	__asm__ volatile ("cld; rep; stosl"
+		: "+c" (count), "+D" (addr) : "a" (0) : "memory");
+}
 
-#define set_bit(nr,addr) ({\
-register int res __asm__("ax"); \
-__asm__("btsl %2,%3\n\tsetb %%al":"=a" (res):"0" (0),"r" (nr),"m" (*(addr))); \
-res;})
+#define set_bit(nr,addr) ({ \
+	int res = 0; \
+	__asm__ volatile ("btsl %2,%1; setb %%al" \
+		: "+a" (res), "+m" (*(addr)) : "r" (nr) : "cc", "memory"); \
+	res; })
 
-#define clear_bit(nr,addr) ({\
-register int res __asm__("ax"); \
-__asm__("btrl %2,%3\n\tsetnb %%al":"=a" (res):"0" (0),"r" (nr),"m" (*(addr))); \
-res;})
+#define clear_bit(nr,addr) ({ \
+	int res = 0; \
+	__asm__ volatile ("btrl %2,%1; setnb %%al" \
+		: "+a" (res), "+m" (*(addr)) : "r" (nr) : "cc", "memory"); \
+	res; })
 
-#define find_first_zero(addr) ({ \
-int __res; \
-__asm__("cld\n" \
-	"1:\tlodsl\n\t" \
-	"notl %%eax\n\t" \
-	"bsfl %%eax,%%edx\n\t" \
-	"je 2f\n\t" \
-	"addl %%edx,%%ecx\n\t" \
-	"jmp 3f\n" \
-	"2:\taddl $32,%%ecx\n\t" \
-	"cmpl $8192,%%ecx\n\t" \
-	"jl 1b\n" \
-	"3:" \
-	:"=c" (__res):"c" (0),"S" (addr):"ax","dx","si"); \
-__res;})
+static inline int find_first_zero(const char *addr)
+{
+	int bit = 0;
+	__asm__ volatile ("cld\n"
+		"1:\tlodsl\n\t"
+		"notl %%eax\n\t"
+		"bsfl %%eax,%%edx\n\t"
+		"je 2f\n\t"
+		"addl %%edx,%%ecx\n\t"
+		"jmp 3f\n"
+		"2:\taddl $32,%%ecx\n\t"
+		"cmpl $8192,%%ecx\n\t"
+		"jl 1b\n"
+		"3:"
+		: "+c" (bit), "+S" (addr) : : "ax", "dx", "cc", "memory");
+	return bit;
+}
 
 void free_block(int dev, int block)
 {

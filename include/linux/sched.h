@@ -151,8 +151,8 @@ extern void wake_up(struct task_struct ** p);
 #define FIRST_LDT_ENTRY (FIRST_TSS_ENTRY+1)
 #define _TSS(n) ((((unsigned long) n)<<4)+(FIRST_TSS_ENTRY<<3))
 #define _LDT(n) ((((unsigned long) n)<<4)+(FIRST_LDT_ENTRY<<3))
-#define ltr(n) __asm__("ltr %%ax"::"a" (_TSS(n)))
-#define lldt(n) __asm__("lldt %%ax"::"a" (_LDT(n)))
+#define ltr(n) __asm__ volatile ("ltr %%ax"::"a" (_TSS(n)):"memory")
+#define lldt(n) __asm__ volatile ("lldt %%ax"::"a" (_LDT(n)):"memory")
 #define str(n) \
 __asm__("str %%ax\n\t" \
 	"subl %2,%%eax\n\t" \
@@ -165,66 +165,51 @@ __asm__("str %%ax\n\t" \
  * This also clears the TS-flag if the task we switched to has used
  * tha math co-processor latest.
  */
-#define switch_to(n) {\
-struct {long a,b;} __tmp; \
-__asm__("cmpl %%ecx,_current\n\t" \
+#define switch_to(n) { \
+struct { unsigned long offset; unsigned short selector; } \
+	__tmp = { 0, _TSS(n) }; \
+struct task_struct *__next = task[n]; \
+__asm__ volatile ("cmpl %%ecx,_current\n\t" \
 	"je 1f\n\t" \
 	"xchgl %%ecx,_current\n\t" \
-	"movw %%dx,%1\n\t" \
-	"ljmp %0\n\t" \
+	"ljmp *%1\n\t" \
 	"cmpl %%ecx,%2\n\t" \
 	"jne 1f\n\t" \
 	"clts\n" \
 	"1:" \
-	::"m" (*&__tmp.a),"m" (*&__tmp.b), \
-	"m" (last_task_used_math),"d" _TSS(n),"c" ((long) task[n])); \
+	: "+c" (__next) : "m" (__tmp), "m" (last_task_used_math) \
+	: "cc", "memory"); \
 }
 
 #define PAGE_ALIGN(n) (((n)+0xfff)&0xfffff000)
 
-#define _set_base(addr,base) \
-__asm__("movw %%dx,%0\n\t" \
-	"rorl $16,%%edx\n\t" \
-	"movb %%dl,%1\n\t" \
-	"movb %%dh,%2" \
-	::"m" (*((addr)+2)), \
-	  "m" (*((addr)+4)), \
-	  "m" (*((addr)+7)), \
-	  "d" (base) \
-	:"dx")
+static inline void set_desc_base(struct desc_struct *desc, unsigned long base)
+{
+	desc->a = (desc->a & 0xffff) | (base << 16);
+	desc->b = (desc->b & 0x00ffff00) |
+		((base >> 16) & 0xff) | (base & 0xff000000);
+}
 
-#define _set_limit(addr,limit) \
-__asm__("movw %%dx,%0\n\t" \
-	"rorl $16,%%edx\n\t" \
-	"movb %1,%%dh\n\t" \
-	"andb $0xf0,%%dh\n\t" \
-	"orb %%dh,%%dl\n\t" \
-	"movb %%dl,%1" \
-	::"m" (*(addr)), \
-	  "m" (*((addr)+6)), \
-	  "d" (limit) \
-	:"dx")
+static inline void set_desc_limit(struct desc_struct *desc, unsigned long length)
+{
+	unsigned long limit = (length - 1) >> 12;
+	desc->a = (desc->a & 0xffff0000) | (limit & 0xffff);
+	desc->b = (desc->b & 0xfff0ffff) | (limit & 0xf0000);
+}
 
-#define set_base(ldt,base) _set_base( ((char *)&(ldt)) , base )
-#define set_limit(ldt,limit) _set_limit( ((char *)&(ldt)) , (limit-1)>>12 )
+static inline unsigned long get_desc_base(const struct desc_struct *desc)
+{
+	return (desc->a >> 16) | ((desc->b & 0xff) << 16) |
+		(desc->b & 0xff000000);
+}
 
-#define _get_base(addr) ({\
-unsigned long __base; \
-__asm__("movb %3,%%dh\n\t" \
-	"movb %2,%%dl\n\t" \
-	"shll $16,%%edx\n\t" \
-	"movw %1,%%dx" \
-	:"=d" (__base) \
-	:"m" (*((addr)+2)), \
-	 "m" (*((addr)+4)), \
-	 "m" (*((addr)+7))); \
-__base;})
-
-#define get_base(ldt) _get_base( ((char *)&(ldt)) )
+#define set_base(ldt, base) set_desc_base(&(ldt), base)
+#define set_limit(ldt, limit) set_desc_limit(&(ldt), limit)
+#define get_base(ldt) get_desc_base(&(ldt))
 
 #define get_limit(segment) ({ \
 unsigned long __limit; \
-__asm__("lsll %1,%0\n\tincl %0":"=r" (__limit):"r" (segment)); \
+__asm__("lsll %1,%0\n\tincl %0":"=r" (__limit):"r" (segment):"cc"); \
 __limit;})
 
 #endif

@@ -1,0 +1,12 @@
+*.o
+*.a
+*.d
+/Image
+/Root.img
+/System.map
+/linux-0.01.iso
+/boot/boot
+/boot/boot.elf
+/tools/system
+/tools/system.bin
+/user/*.bin

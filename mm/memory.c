@@ -8,7 +8,7 @@
 int do_exit(long code);
 
 #define invalidate() \
-__asm__("movl %%eax,%%cr3"::"a" (0))
+__asm__ volatile ("movl %%eax,%%cr3"::"a" (0):"memory")
 
 #if (BUFFER_END < 0x100000)
 #define LOW_MEM 0x100000
@@ -25,8 +25,12 @@ __asm__("movl %%eax,%%cr3"::"a" (0))
 #error "Won't work"
 #endif
 
-#define copy_page(from,to) \
-__asm__("cld ; rep ; movsl"::"S" (from),"D" (to),"c" (1024):"cx","di","si")
+static inline void copy_page(unsigned long from, unsigned long to)
+{
+	int count = 1024;
+	__asm__ volatile ("cld; rep; movsl"
+		: "+S" (from), "+D" (to), "+c" (count) : : "memory");
+}
 
 static unsigned short mem_map [ PAGING_PAGES ] = {0,};
 
@@ -36,23 +40,23 @@ static unsigned short mem_map [ PAGING_PAGES ] = {0,};
  */
 unsigned long get_free_page(void)
 {
-register unsigned long __res asm("ax");
+unsigned long __res = 0;
+int count = PAGING_PAGES;
+unsigned short *entry = mem_map + PAGING_PAGES - 1;
 
-__asm__("std ; repne ; scasw\n\t"
+__asm__ volatile ("std ; repne ; scasw\n\t"
 	"jne 1f\n\t"
 	"movw $1,2(%%edi)\n\t"
 	"sall $12,%%ecx\n\t"
 	"movl %%ecx,%%edx\n\t"
-	"addl %2,%%edx\n\t"
+	"addl %3,%%edx\n\t"
 	"movl $1024,%%ecx\n\t"
 	"leal 4092(%%edx),%%edi\n\t"
 	"rep ; stosl\n\t"
 	"movl %%edx,%%eax\n"
-	"1:"
-	:"=a" (__res)
-	:"0" (0),"i" (LOW_MEM),"c" (PAGING_PAGES),
-	"D" (mem_map+PAGING_PAGES-1)
-	:"di","cx","dx");
+	"1: cld"
+	: "+a" (__res), "+c" (count), "+D" (entry)
+	: "i" (LOW_MEM) : "dx", "cc", "memory");
 return __res;
 }
 

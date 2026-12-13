@@ -1,0 +1,12 @@
+# Linux 0.01
+
+- Keep the kernel and bundled programs on the 32-bit i386 ABI. The kernel's
+  original startup and paging code require a flat payload at physical
+  address zero. Keep the ELF link layout in `tools/kernel.ld` and the BIOS
+  loader in `boot/boot.s` in agreement.
+- Build the Minix v1 root from source using `tools/mkroot.py`. Keep the
+  image rootless and self-contained. The bundled programs use the kernel's
+  ZMAGIC a.out ABI.
+- Build with `make` and `make iso`. Boot both outputs in QEMU with 8 MiB
+  of RAM and exercise the console shell, including a filesystem read.
+  Keep the ISO's El Torito floppy mode compatible with the raw image.

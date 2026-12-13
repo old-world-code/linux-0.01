@@ -14,14 +14,15 @@
  * won't be any messing with the stack from main(), but we define
  * some others too.
  */
-static inline _syscall0(int,fork)
-static inline _syscall0(int,pause)
-static inline _syscall0(int,setup)
-static inline _syscall0(int,sync)
+extern inline __attribute__((always_inline)) _syscall0(int,fork)
+extern inline __attribute__((always_inline)) _syscall0(int,pause)
+extern inline __attribute__((always_inline)) _syscall0(int,setup)
+extern inline __attribute__((always_inline)) _syscall0(int,sync)
 
 #include <linux/tty.h>
 #include <linux/sched.h>
 #include <linux/head.h>
+#include <linux/config.h>
 #include <asm/system.h>
 #include <asm/io.h>
 
@@ -64,7 +65,7 @@ static void time_init(void)
 		time.tm_min = CMOS_READ(2);
 		time.tm_hour = CMOS_READ(4);
 		time.tm_mday = CMOS_READ(7);
-		time.tm_mon = CMOS_READ(8)-1;
+		time.tm_mon = CMOS_READ(8);
 		time.tm_year = CMOS_READ(9);
 	} while (time.tm_sec != CMOS_READ(0));
 	BCD_TO_BIN(time.tm_sec);
@@ -72,7 +73,10 @@ static void time_init(void)
 	BCD_TO_BIN(time.tm_hour);
 	BCD_TO_BIN(time.tm_mday);
 	BCD_TO_BIN(time.tm_mon);
+	time.tm_mon--;
 	BCD_TO_BIN(time.tm_year);
+	if (time.tm_year < 70)
+		time.tm_year += 100;
 	startup_time = kernel_mktime(&time);
 }
 
@@ -87,7 +91,8 @@ void main(void)		/* This really IS void, no error here. */
 	trap_init();
 	sched_init();
 	buffer_init();
-	hd_init();
+	if (ROOT_DEV != RAM_ROOT_DEV)
+		hd_init();
 	sti();
 	move_to_user_mode();
 	if (!fork()) {		/* we count on this going ok */

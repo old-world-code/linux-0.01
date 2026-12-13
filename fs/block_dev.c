@@ -1,7 +1,9 @@
 #include <errno.h>
 
+#include <linux/config.h>
 #include <linux/fs.h>
 #include <linux/kernel.h>
+#include <string.h>
 #include <asm/segment.h>
 
 #define NR_BLK_DEV ((sizeof (rd_blk))/(sizeof (rd_blk[0])))
@@ -63,12 +65,31 @@ int block_read(int dev, unsigned long * pos, char * buf, int count)
 }
 
 extern void rw_hd(int rw, struct buffer_head * bh);
+extern char ram_root_start[], ram_root_end[];
+
+static void rw_ram_root(int rw, struct buffer_head * bh)
+{
+	unsigned long offset = bh->b_blocknr * BLOCK_SIZE;
+	unsigned long size = (unsigned long) ram_root_end - (unsigned long) ram_root_start;
+	char *block;
+
+	if (bh->b_dev != RAM_ROOT_DEV || offset >= size)
+		return;
+	block = ram_root_start + offset;
+	if (rw == READ) {
+		memcpy(bh->b_data, block, BLOCK_SIZE);
+		bh->b_uptodate = 1;
+	} else {
+		memcpy(block, bh->b_data, BLOCK_SIZE);
+		bh->b_dirt = 0;
+	}
+}
 
 typedef void (*blk_fn)(int rw, struct buffer_head * bh);
 
 static blk_fn rd_blk[]={
 	NULL,		/* nodev */
-	NULL,		/* dev mem */
+	rw_ram_root,	/* dev mem, minor 1 is the RAM root */
 	NULL,		/* dev fd */
 	rw_hd,		/* dev hd */
 	NULL,		/* dev ttyx */

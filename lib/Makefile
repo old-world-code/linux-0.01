@@ -6,33 +6,17 @@
 # unless it's something special (ie not a .c file).
 #
 
-AR	=gar
-AS	=gas
-LD	=gld
-LDFLAGS	=-s -x
-CC	=gcc
-CFLAGS	=-Wall -O -fstrength-reduce -fomit-frame-pointer -fcombine-regs \
-	-finline-functions -mstring-insns -nostdinc -I../include
-CPP	=gcc -E -nostdinc -I../include
-
-.c.s:
-	$(CC) $(CFLAGS) \
-	-S -o $*.s $<
-.s.o:
-	$(AS) -c -o $*.o $<
-.c.o:
-	$(CC) $(CFLAGS) \
-	-c -o $*.o $<
+INCLUDE = ../include
+include ../Rules.mk
 
 OBJS  = ctype.o _exit.o open.o close.o errno.o write.o dup.o setsid.o \
 	execve.o wait.o string.o
 
 lib.a: $(OBJS)
 	$(AR) rcs lib.a $(OBJS)
-	sync
 
 clean:
-	rm -f core *.o *.a tmp_make
+	rm -f core *.o *.a *.d tmp_make
 	for i in *.c;do rm -f `basename $$i .c`.s;done
 
 dep:
@@ -40,5 +24,7 @@ dep:
 	(for i in *.c;do echo -n `echo $$i | sed 's,\.c,\.s,'`" "; \
 		$(CPP) -M $$i;done) >> tmp_make
 	cp tmp_make Makefile
+
+-include $(OBJS:.o=.d)
 
 ### Dependencies:

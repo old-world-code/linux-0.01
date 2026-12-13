@@ -65,11 +65,17 @@ static void rw_abs_hd(int rw,unsigned int nr,unsigned int sec,unsigned int head,
 	unsigned int cyl,struct buffer_head * bh);
 void hd_init(void);
 
-#define port_read(port,buf,nr) \
-__asm__("cld;rep;insw"::"d" (port),"D" (buf),"c" (nr):"cx","di")
+static inline void port_read(unsigned short port, char *buf, int words)
+{
+	__asm__ volatile ("cld; rep; insw"
+		: "+D" (buf), "+c" (words) : "d" (port) : "memory");
+}
 
-#define port_write(port,buf,nr) \
-__asm__("cld;rep;outsw"::"d" (port),"S" (buf),"c" (nr):"cx","si")
+static inline void port_write(unsigned short port, const char *buf, int words)
+{
+	__asm__ volatile ("cld; rep; outsw"
+		: "+S" (buf), "+c" (words) : "d" (port) : "memory");
+}
 
 extern void hd_interrupt(void);
 
@@ -126,6 +132,10 @@ int sys_setup(void)
 	if (!callable)
 		return -1;
 	callable = 0;
+	if (ROOT_DEV == RAM_ROOT_DEV) {
+		mount_root();
+		return 0;
+	}
 	for (drive=0 ; drive<NR_HD ; drive++) {
 		rw_abs_hd(READ,drive,1,0,0,(struct buffer_head *) start_buffer);
 		if (!start_buffer->b_uptodate) {
@@ -407,7 +417,8 @@ void hd_init(void)
 		hd[i*5].nr_sects = hd_info[i].head*
 				hd_info[i].sect*hd_info[i].cyl;
 	}
-	set_trap_gate(0x2E,&hd_interrupt);
+	/* Finish updating the request before the next sector interrupt. */
+	set_intr_gate(0x2E,&hd_interrupt);
 	outb_p(inb_p(0x21)&0xfb,0x21);
 	outb(inb_p(0xA1)&0xbf,0xA1);
 }

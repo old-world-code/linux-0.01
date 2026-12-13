@@ -12,7 +12,7 @@
  * file system. These are major numbers.)
  *
  * 0 - unused (nodev)
- * 1 - /dev/mem
+ * 1 - /dev/mem (RAM root at minor 1)
  * 2 - /dev/fd
  * 3 - /dev/hd
  * 4 - /dev/ttyx
@@ -21,7 +21,7 @@
  * 7 - unnamed pipes
  */
 
-#define IS_BLOCKDEV(x) ((x)==2 || (x)==3)
+#define IS_BLOCKDEV(x) ((x)>=1 && (x)<=3)
 
 #define READ 0
 #define WRITE 1
@@ -107,7 +107,7 @@ struct m_inode {
 #define PIPE_EMPTY(inode) (PIPE_HEAD(inode)==PIPE_TAIL(inode))
 #define PIPE_FULL(inode) (PIPE_SIZE(inode)==(PAGE_SIZE-1))
 #define INC_PIPE(head) \
-__asm__("incl %0\n\tandl $4095,%0"::"m" (head))
+__asm__("incl %0\n\tandl $4095,%0":"+m" (head)::"cc")
 
 struct file {
 	unsigned short f_mode;

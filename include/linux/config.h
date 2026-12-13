@@ -24,13 +24,10 @@
 #define BUFFER_END 0xA0000
 #endif
 
-/* Root device at bootup. */
-#if	defined(LINUS_HD)
-#define ROOT_DEV 0x306
-#elif	defined(LASU_HD)
-#define ROOT_DEV 0x302
-#else
-#error "must define HD"
+/* The boot image contains a writable Minix root in memory. */
+#define RAM_ROOT_DEV 0x0101
+#ifndef ROOT_DEV
+#define ROOT_DEV RAM_ROOT_DEV
 #endif
 
 /*

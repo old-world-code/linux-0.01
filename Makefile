@@ -1,79 +1,79 @@
-#
-# Makefile for linux.
-# If you don't have '-mstring-insns' in your gcc (and nobody but me has :-)
-# remove them from the CFLAGS defines.
-#
+# Makefile for Linux 0.01.
 
-AS86	=as -0 -a
-CC86	=cc -0
-LD86	=ld -0
+.DEFAULT_GOAL := all
 
-AS	=gas
-LD	=gld
-LDFLAGS	=-s -x -M
-CC	=gcc
-CFLAGS	=-Wall -O -fstrength-reduce -fomit-frame-pointer -fcombine-regs
-CPP	=gcc -E -nostdinc -Iinclude
+INCLUDE = include
+include Rules.mk
 
-ARCHIVES=kernel/kernel.o mm/mm.o fs/fs.o
-LIBS	=lib/lib.a
+OBJCOPY ?= objcopy
+PYTHON ?= python3
+QEMU ?= qemu-system-i386
+MKISOFS ?= $(if $(shell command -v mkisofs),mkisofs,xorriso -as mkisofs)
 
-.c.s:
-	$(CC) $(CFLAGS) \
-	-nostdinc -Iinclude -S -o $*.s $<
-.s.o:
-	$(AS) -c -o $*.o $<
-.c.o:
-	$(CC) $(CFLAGS) \
-	-nostdinc -Iinclude -c -o $*.o $<
+ARCHIVES = kernel/kernel.o mm/mm.o fs/fs.o
+LIBS = lib/lib.a
+SYSTEM_OBJS = boot/head.o init/main.o $(ARCHIVES) $(LIBS) boot/rootfs.o
+USER_BINS = user/sh.bin user/update.bin
+USER_OBJS = $(USER_BINS:.bin=.o)
 
-all:	Image
+.PHONY: all iso qemu clean backup dep FORCE
+all: Image
 
-Image: boot/boot tools/system tools/build
-	tools/build boot/boot tools/system > Image
-	sync
+Image: boot/boot tools/system.bin
+	cat $^ > $@
+	truncate -s 1440K $@
 
-tools/build: tools/build.c
-	$(CC) $(CFLAGS) \
-	-o tools/build tools/build.c
-	chmem +65000 tools/build
+iso: linux-0.01.iso
 
-boot/head.o: boot/head.s
+linux-0.01.iso: Image
+	$(MKISOFS) -o $@ -V LINUX_0_01 -b boot.img -c boot.cat -graft-points boot.img=Image
 
-tools/system:	boot/head.o init/main.o \
-		$(ARCHIVES) $(LIBS)
-	$(LD) $(LDFLAGS) boot/head.o init/main.o \
-	$(ARCHIVES) \
-	$(LIBS) \
-	-o tools/system > System.map
+qemu: Image
+	$(QEMU) -machine pc -m 8M -boot a -drive file=Image,format=raw,if=floppy,readonly=on $(QEMUFLAGS)
 
-kernel/kernel.o:
-	(cd kernel; make)
+boot/boot: boot/boot.s tools/system.bin
+	$(AS) --32 $(ASFLAGS) --defsym SYSSECTORS=$$((($$(wc -c < tools/system.bin) + 511) / 512)) -o boot/boot.o $<
+	$(LD) -m elf_i386 -Ttext 0 -e 0 -o boot/boot.elf boot/boot.o
+	$(OBJCOPY) -O binary -j .text boot/boot.elf $@
 
-mm/mm.o:
-	(cd mm; make)
+tools/system.bin: tools/system
+	$(OBJCOPY) -O binary $< $@
 
-fs/fs.o:
-	(cd fs; make)
+tools/system: $(SYSTEM_OBJS) tools/kernel.ld
+	$(LD) -m elf_i386 -z noexecstack $(LDFLAGS) -Map=System.map -T tools/kernel.ld -o $@ $(SYSTEM_OBJS)
 
-lib/lib.a:
-	(cd lib; make)
+boot/rootfs.o: Root.img
 
-boot/boot:	boot/boot.s tools/system
-	(echo -n "SYSSIZE = (";ls -l tools/system | grep system \
-		| cut -c25-31 | tr '\012' ' '; echo "+ 15 ) / 16") > tmp.s
-	cat boot/boot.s >> tmp.s
-	$(AS86) -o boot/boot.o tmp.s
-	rm -f tmp.s
-	$(LD86) -s -o boot/boot boot/boot.o
+Root.img: tools/mkroot.py $(USER_BINS)
+	$(PYTHON) $< $@ $(USER_BINS)
+
+$(USER_BINS): %.bin: %.o user/user.ld
+	$(LD) -m elf_i386 $(LDFLAGS) -T user/user.ld --oformat=binary -o $@ $<
+
+$(USER_OBJS): %.o: %.c user/syscall.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(I386_CFLAGS) -nostdinc -Iinclude -MMD -MP -c -o $@ $<
+
+kernel/kernel.o: FORCE
+	$(MAKE) -C kernel
+
+mm/mm.o: FORCE
+	$(MAKE) -C mm
+
+fs/fs.o: FORCE
+	$(MAKE) -C fs
+
+lib/lib.a: FORCE
+	$(MAKE) -C lib
 
 clean:
-	rm -f Image System.map tmp_make boot/boot core
-	rm -f init/*.o boot/*.o tools/system tools/build
-	(cd mm;make clean)
-	(cd fs;make clean)
-	(cd kernel;make clean)
-	(cd lib;make clean)
+	rm -f Image Root.img linux-0.01.iso System.map tmp_make boot/boot core
+	rm -f init/*.o init/*.d boot/*.o boot/boot.elf tools/system tools/system.bin tools/build user/*.o user/*.d user/*.bin
+	$(MAKE) -C mm clean
+	$(MAKE) -C fs clean
+	$(MAKE) -C kernel clean
+	$(MAKE) -C lib clean
+
+-include init/main.d $(USER_OBJS:.o=.d)
 
 backup: clean
 	(cd .. ; tar cf - linux | compress16 - > backup.Z)
@@ -83,9 +83,9 @@ dep:
 	sed '/\#\#\# Dependencies/q' < Makefile > tmp_make
 	(for i in init/*.c;do echo -n "init/";$(CPP) -M $$i;done) >> tmp_make
 	cp tmp_make Makefile
-	(cd fs; make dep)
-	(cd kernel; make dep)
-	(cd mm; make dep)
+	$(MAKE) -C fs dep
+	$(MAKE) -C kernel dep
+	$(MAKE) -C mm dep
 
 ### Dependencies:
 init/main.o : init/main.c include/unistd.h include/sys/stat.h \

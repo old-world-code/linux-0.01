@@ -6,6 +6,7 @@
 .globl _page_fault
 
 _page_fault:
+	cld
 	xchgl %eax,(%esp)
 	pushl %ecx
 	pushl %edx

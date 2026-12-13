@@ -59,6 +59,7 @@ reschedule:
 	jmp _schedule
 .align 2
 _system_call:
+	cld
 	cmpl $nr_system_calls-1,%eax
 	ja bad_sys_call
 	push %ds
@@ -72,7 +73,7 @@ _system_call:
 	mov %dx,%es
 	movl $0x17,%edx		# fs points to local data space
 	mov %dx,%fs
-	call _sys_call_table(,%eax,4)
+	call *_sys_call_table(,%eax,4)
 	pushl %eax
 	movl _current,%eax
 	cmpl $0,state(%eax)		# state
@@ -143,6 +144,7 @@ default_signal:
 
 .align 2
 _timer_interrupt:
+	cld
 	push %ds		# save ds,es and put kernel data space
 	push %es		# into them. %fs is used by _system_call
 	push %fs
@@ -188,6 +190,7 @@ _sys_fork:
 1:	ret
 
 _hd_interrupt:
+	cld
 	pushl %eax
 	pushl %ecx
 	pushl %edx

@@ -32,6 +32,7 @@ _rs1_interrupt:
 _rs2_interrupt:
 	pushl $_table_list+16
 rs_int:
+	cld
 	pushl %edx
 	pushl %ecx
 	pushl %ebx
@@ -56,7 +57,7 @@ rep_int:
 	movl 24(%esp),%ecx
 	pushl %edx
 	subl $2,%edx
-	call jmp_table(,%eax,2)		/* NOTE! not *4, bit0 is 0 already */
+	call *jmp_table(,%eax,2)		/* NOTE! not *4, bit0 is 0 already */
 	popl %edx
 	jmp rep_int
 end:	movb $0x20,%al

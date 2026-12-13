@@ -14,6 +14,12 @@ startup_32:
 	mov %ax,%es
 	mov %ax,%fs
 	mov %ax,%gs
+	cld
+	xorl %eax,%eax
+	movl $_bss_start,%edi
+	movl $_end,%ecx
+	subl %edi,%ecx
+	rep stosb
 	lss _stack_start,%esp
 	call setup_idt
 	call setup_gdt
@@ -147,6 +153,7 @@ setup_paging:
 1:	stosl			/* fill pages backwards - more efficient :-) */
 	subl $0x1000,%eax
 	jge 1b
+	cld
 	xorl %eax,%eax		/* pg_dir is at 0x0000 */
 	movl %eax,%cr3		/* cr3 - page directory start */
 	movl %cr0,%eax
@@ -165,7 +172,7 @@ gdt_descr:
 	.word 256*8-1		# so does gdt (not that that's any
 	.long _gdt		# magic number, but it works for me :^)
 
-	.align 3
+	.balign 8
 _idt:	.fill 256,8,0		# idt is uninitialized
 
 _gdt:	.quad 0x0000000000000000	/* NULL descriptor */
