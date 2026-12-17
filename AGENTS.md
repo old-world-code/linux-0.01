@@ -13,3 +13,5 @@
 - Build with `make` and `make iso`. Boot both outputs in QEMU with 8 MiB
   of RAM and exercise the console shell, including a filesystem read.
   Keep the ISO's El Torito floppy mode compatible with the raw image.
+- `make efi` wraps the same kernel for the Lemur Pro. Keep the framebuffer
+  and font handoff in the spare page at 0x3000 and test through systemd-boot.

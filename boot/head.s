@@ -91,6 +91,8 @@ pg0:
 pg1:
 
 .org 0x3000
+.globl _screen_info
+_screen_info:			# EFI framebuffer and font, zero on BIOS
 pg2:		# This is not used yet, but if you
 		# want to expand past 8 Mb, you'll have
 		# to use it.
@@ -177,6 +179,6 @@ _idt:	.fill 256,8,0		# idt is uninitialized
 
 _gdt:	.quad 0x0000000000000000	/* NULL descriptor */
 	.quad 0x00c09a00000007ff	/* 8Mb */
-	.quad 0x00c09200000007ff	/* 8Mb */
+	.quad 0x00c0920000000bff	/* 8Mb RAM + 4Mb framebuffer window */
 	.quad 0x0000000000000000	/* TEMPORARY - don't use */
 	.fill 252,8,0			/* space for LDT's and TSS's etc */

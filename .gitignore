@@ -5,6 +5,9 @@
 /Root.img
 /System.map
 /linux-0.01.iso
+/linux-0.01.efi
+/boot/efi.so
+/boot/font
 /boot/boot
 /boot/boot.elf
 /tools/system

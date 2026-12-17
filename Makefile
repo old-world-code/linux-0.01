@@ -14,6 +14,8 @@ OBJCOPY	?=objcopy
 PYTHON	?=python3
 QEMU	?=qemu-system-i386
 MKISOFS	?=$(if $(shell command -v mkisofs),mkisofs,xorriso -as mkisofs)
+EFI	?=$(shell nix-build '<nixpkgs>' -A gnu-efi --no-out-link)
+FONT	?=/run/current-system/sw/share/consolefonts/default8x16.psfu.gz
 
 include Rules.mk
 
@@ -88,13 +90,26 @@ linux-0.01.iso: Image
 	$(MKISOFS) -o linux-0.01.iso -V LINUX_0_01 -b boot.img -c boot.cat \
 		-graft-points boot.img=Image
 
+efi: linux-0.01.efi
+
+linux-0.01.efi: boot/efi.c boot/enter.s tools/system.bin $(FONT)
+	gzip -dc $(FONT) > boot/font
+	$(AS) --64 -o boot/enter.o boot/enter.s
+	$(CC) -Os -ffreestanding -fpic -fno-stack-protector -mno-red-zone \
+		-DGNU_EFI_USE_MS_ABI -I$(EFI)/include/efi -c -o boot/efi.o boot/efi.c
+	$(LD) -shared -Bsymbolic -z noexecstack -L$(EFI)/lib -T elf_x86_64_efi.lds \
+		-l:crt0-efi-x86_64.o boot/efi.o boot/enter.o -lgnuefi -lefi -o boot/efi.so
+	$(OBJCOPY) -j .text -j .data -j .rodata -j .reloc -j .dynamic -j .rela \
+		-O efi-app-x86_64 boot/efi.so $@
+
 qemu: Image
 	$(QEMU) -machine pc -m 8M -boot a \
 		-drive file=Image,format=raw,if=floppy,readonly=on $(QEMUFLAGS)
 
-.PHONY: all iso qemu clean backup dep FORCE
+.PHONY: all iso efi qemu clean backup dep FORCE
 
 clean:
+	rm -f linux-0.01.efi boot/efi.so boot/font
 	rm -f Image System.map tmp_make boot/boot core
 	rm -f init/*.o boot/*.o tools/system tools/build
 	rm -f Root.img linux-0.01.iso init/*.d boot/boot.elf tools/system.bin \

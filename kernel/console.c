@@ -39,6 +39,38 @@ static unsigned long npar,par[NPAR];
 static unsigned long ques=0;
 static unsigned char attr=0x07;
 
+extern struct {
+	unsigned base, pitch;
+	unsigned char font[128][16];
+} screen_info;
+static unsigned short * previous;
+
+/* Mirror changed text cells to the firmware's 32-bit framebuffer. */
+static void update_screen(void)
+{
+	unsigned short * p = (unsigned short *) origin;
+	unsigned * row;
+	unsigned i,j,k,cell,bits;
+
+	for (i=0; i<LINES*COLUMNS; i++) {
+		cell = p[i];
+		if ((unsigned long)(p+i)==pos)
+			cell ^= 0x7000;
+		if (previous[i]==cell)
+			continue;
+		previous[i] = cell;
+		row = (unsigned *)0x800000 + (i/COLUMNS)*16*screen_info.pitch
+			+ (i%COLUMNS)*8;
+		for (j=0; j<16; j++,row+=screen_info.pitch) {
+			bits = screen_info.font[cell & 127][j];
+			if (cell & 0x7000)
+				bits = ~bits;
+			for (k=0; k<8; k++)
+				row[k] = (bits & (128>>k)) ? 0xffffff : 0;
+		}
+	}
+}
+
 /*
  * this is what the terminal answers to a ESC-Z or csi0c
  * query (= vt100 response).
@@ -68,7 +100,7 @@ static void scrup(void)
 {
 	long __c,__d,__s;
 
-	if (!top && bottom==lines) {
+	if (!screen_info.base && !top && bottom==lines) {
 		origin += columns<<1;
 		pos += columns<<1;
 		scr_end += columns<<1;
@@ -244,6 +276,8 @@ void csi_m(void)
 
 static inline void set_cursor(void)
 {
+	if (screen_info.base)
+		return update_screen();
 	cli();
 	outb_p(14,0x3d4);
 	outb_p(0xff&((pos-SCREEN_START)>>9),0x3d5);
@@ -549,7 +583,13 @@ void con_init(void)
 {
 	register unsigned char a;
 
-	gotoxy(*(unsigned char *)(0x90000+510),*(unsigned char *)(0x90000+511));
+	if (screen_info.base) {
+		pg_dir[2] = screen_info.base | 0x93;	/* 4Mb, uncached, supervisor */
+		pos = origin = get_free_page();
+		scr_end = origin+LINES*COLUMNS*2;
+		previous = (unsigned short *) get_free_page();
+	} else
+		gotoxy(*(unsigned char *)(0x90000+510),*(unsigned char *)(0x90000+511));
 	set_trap_gate(0x21,&keyboard_interrupt);
 	outb_p(inb_p(0x21)&0xfd,0x21);
 	a=inb_p(0x61);
